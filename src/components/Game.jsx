@@ -3,7 +3,7 @@ import { ref, set, get, update, remove, onValue, onDisconnect, runTransaction } 
 import { rtdb, getModule } from '../lib/firebase.js';
 import { shuffle } from '../lib/util.js';
 
-const SEC = 20000, MAXP = 10, PTS = 100, SPIN = 4500, COLORS = ['#0d9488', '#6366f1', '#d97706', '#db2777', '#2563eb', '#65a30d', '#7c3aed', '#dc2626', '#0891b2', '#ea580c'];
+const MAXP = 10, PTS = 100, SPIN = 4500, COLORS = ['#0d9488', '#6366f1', '#d97706', '#db2777', '#2563eb', '#65a30d', '#7c3aed', '#dc2626', '#0891b2', '#ea580c'];
 const newP = (n) => ({ name: n.trim().slice(0, 16), ready: false, vote: '', score: 0, lives: 3, alive: true, hint: false, t: Date.now() });
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -27,6 +27,7 @@ export default function Game({ mods }) {
   const [nick, setNick] = useState('');
   const [tab, setTab] = useState('join');
   const [modId, setModId] = useState('');
+  const [timerSec, setTimerSec] = useState(20); // min 20s, max 60s
   const [joinCode, setJoinCode] = useState('');
   const [code, setCode] = useState(null);
   const [room, setRoom] = useState(null);
@@ -60,6 +61,8 @@ export default function Game({ mods }) {
   const isHost = room?.host === me;
   const g = room?.game;
   const meP = players.find((p) => p.id === me);
+  const secVal = Math.min(60, Math.max(20, Number(room?.timerSec) || 20));
+  const secMs = secVal * 1000;
 
   useEffect(() => {
     if (!room) return;
@@ -73,7 +76,7 @@ export default function Game({ mods }) {
   const mkRound = (mode, round, order, alive) => {
     const base = { round, qi: order[round - 1], perm: shuffle([0, 1, 2, 3]) };
     if (mode === 'roulette') return { ...base, phase: 'spin', target: alive[Math.floor(Math.random() * alive.length)].id, spinEnd: now() + SPIN };
-    return { ...base, phase: 'ask', endsAt: now() + SEC };
+    return { ...base, phase: 'ask', endsAt: now() + secMs };
   };
   const startGame = () => {
     const votes = { roulette: 0, fast: 0 };
@@ -112,7 +115,7 @@ export default function Game({ mods }) {
     if (room.status === 'finished') { const h = setTimeout(() => remove(R()), 30000); return () => clearTimeout(h); }
     if (room.status !== 'playing' || !g || !qs) return;
     let ms = 0, fn;
-    if (g.phase === 'spin') { ms = g.spinEnd - now(); fn = () => update(R(), { 'game/phase': 'ask', 'game/endsAt': now() + SEC }); }
+    if (g.phase === 'spin') { ms = g.spinEnd - now(); fn = () => update(R(), { 'game/phase': 'ask', 'game/endsAt': now() + secMs }); }
     else if (g.phase === 'ask') {
       const exp = g.mode === 'fast' ? players : players.filter((p) => p.id === g.target);
       ms = exp.every((p) => p.ans?.r === g.round) ? 0 : g.endsAt - now(); fn = resolve;
@@ -127,9 +130,10 @@ export default function Game({ mods }) {
     setErr('');
     const mod = mods.find((m) => m.id === modId);
     if (!nick.trim() || !mod) return setErr('Nik-nom va fan/mavzuni tanlang');
+    const clampedSec = Math.min(60, Math.max(20, Number(timerSec) || 20));
     let c;
     for (let k = 0; k < 6; k++) { c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await get(ref(rtdb, `rooms/${c}`))).exists()) break; }
-    await set(ref(rtdb, `rooms/${c}`), { host: me, moduleId: mod.id, subject: mod.subject, title: mod.title, status: 'lobby', players: { [me]: newP(nick) } });
+    await set(ref(rtdb, `rooms/${c}`), { host: me, moduleId: mod.id, subject: mod.subject, title: mod.title, timerSec: clampedSec, status: 'lobby', players: { [me]: newP(nick) } });
     onDisconnect(ref(rtdb, `rooms/${c}`)).remove();
     setFinal(null); setCode(c);
   };
@@ -160,7 +164,7 @@ export default function Game({ mods }) {
     return (
       <div className="gameui"><div className="card wide">
         <h2 className="gtitle">GAME-T</h2>
-        <p className="muted" style={{ marginTop: '-.4rem' }}>Jamoaviy o'yin · 10 tagacha o'yinchi</p>
+        <p className="muted" style={{ marginTop: '-.4rem' }}>Jamoaviy o'yin · 10 tagacha o'yinchi · 20s–60s vaqt</p>
         <label>Nik-nom</label>
         <input value={nick} maxLength={16} onChange={(e) => setNick(e.target.value)} placeholder="Masalan: Sardor" />
         <div className="chips" style={{ marginTop: '1rem' }}>
@@ -184,6 +188,13 @@ export default function Game({ mods }) {
                 </optgroup>
               ))}
             </select>
+            <label>Savol vaqti: <b>{timerSec} soniya</b> (min 20s – max 60s)</label>
+            <div className="chips">
+              {[20, 30, 45, 60].map((s) => (
+                <button key={s} type="button" className={`chip ${timerSec === s ? 'on' : ''}`} onClick={() => setTimerSec(s)}>{s}s</button>
+              ))}
+            </div>
+            <input type="range" min={20} max={60} value={timerSec} onChange={(e) => setTimerSec(Number(e.target.value))} />
             <div className="actions"><button className="btn primary" onClick={create}>Xona ochish</button></div>
           </>
         )}
@@ -218,7 +229,7 @@ export default function Game({ mods }) {
       </aside>
 
       <section className="card arena">
-        <div className="muted small">{room.subject} · {room.title}</div>
+        <div className="muted small">{room.subject} · {room.title} · ⏱ {secVal}s</div>
 
         {room.status === 'lobby' && (
           <>
@@ -259,7 +270,7 @@ export default function Game({ mods }) {
             {g.phase !== 'spin' && (
               <>
                 {target && <p className="muted">Savol: <b>{target.name}</b> uchun{g.target === me ? ' (siz!)' : ''}</p>}
-                {g.phase === 'ask' && <div className="progress"><i style={{ width: `${(left / 20) * 100}%`, transition: 'width .25s linear' }} /></div>}
+                {g.phase === 'ask' && <div className="progress"><i style={{ width: `${(left / secVal) * 100}%`, transition: 'width .25s linear' }} /></div>}
                 {g.phase === 'ask' && <div className="muted small">{left} soniya</div>}
                 <p className="question">{q.q}</p>
                 {g.perm.filter((i) => q.options[i]).map((i, k) => {
@@ -286,11 +297,11 @@ export default function Game({ mods }) {
 }
 
 function Final({ room, onExit, host }) {
-  const ps = Object.entries(room.players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => (b.score || 0) - (a.score || 0) || b.lives - a.lives);
+  const ps = Object.entries(room.players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => (b.score || 0) - (a.score || 0) || b.lives - a.lives).slice(0, 10);
   return (
     <div className={host === undefined ? 'card wide' : ''}>
-      <h2>🏆 G'olib: {ps[0]?.name}</h2>
-      {ps.map((p, i) => <div className="row" key={p.id}><span>{i + 1}. {p.name}</span><b>{p.score || 0} ball</b></div>)}
+      <h2>🏆 Top 10 · G'olib: {ps[0]?.name}</h2>
+      {ps.map((p, i) => <div className="row" key={p.id}><span>{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} {p.name}</span><b>{p.score || 0} ball</b></div>)}
       <p className="muted small">Xona ma'lumotlari serverdan o'chiriladi.</p>
       <div className="actions"><button className="btn primary" onClick={onExit}>{host ? 'Xonani yopish' : 'Chiqish'}</button></div>
     </div>

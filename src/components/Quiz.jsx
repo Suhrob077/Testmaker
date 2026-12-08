@@ -14,7 +14,7 @@ function Options({ item, sel, onPick, reveal }) {
   });
 }
 
-function Result({ items, ans, onAgain, onSetup, onBack }) {
+function Result({ items, ans, onAgain, onSetup, onBack, onReport }) {
   const right = items.filter((it, i) => ans[i] === it.correct).length;
   const none = items.filter((_, i) => ans[i] === undefined).length;
   const wrong = items.length - right - none;
@@ -39,6 +39,7 @@ function Result({ items, ans, onAgain, onSetup, onBack }) {
       ))}
       <div className="actions">
         <button className="btn ghost" onClick={onBack}>Ortga</button>
+        {onReport && <button className="btn ghost" onClick={onReport}>🆘 Xato xabar berish</button>}
         <button className="btn" onClick={onSetup}>Sozlamalar</button>
         <button className="btn primary" onClick={onAgain}>Qaytadan</button>
       </div>
@@ -46,14 +47,14 @@ function Result({ items, ans, onAgain, onSetup, onBack }) {
   );
 }
 
-function Play({ mod, count, exam, onSetup, onBack }) {
+function Play({ mod, count, exam, onSetup, onBack, onReport }) {
   const [run, setRun] = useState(0);
   const items = useMemo(() => prep(mod.questions, count), [mod, count, run]);
   const [i, setI] = useState(0);
   const [ans, setAns] = useState({});
   const [done, setDone] = useState(false);
   const again = () => { setRun(run + 1); setI(0); setAns({}); setDone(false); };
-  if (done) return <Result items={items} ans={ans} onAgain={again} onSetup={onSetup} onBack={onBack} />;
+  if (done) return <Result items={items} ans={ans} onAgain={again} onSetup={onSetup} onBack={onBack} onReport={onReport} />;
 
   if (exam)
     return (
@@ -65,7 +66,10 @@ function Play({ mod, count, exam, onSetup, onBack }) {
             <Options item={it} sel={ans[k]} onPick={(v) => setAns({ ...ans, [k]: v })} />
           </div>
         ))}
-        <div className="actions"><button className="btn primary" onClick={() => setDone(true)}>Natijani ko'rish</button></div>
+        <div className="actions">
+          {onReport && <button className="btn ghost" onClick={onReport}>🆘 Xato xabar berish</button>}
+          <button className="btn primary" onClick={() => setDone(true)}>Natijani ko'rish</button>
+        </div>
       </div>
     );
 
@@ -78,6 +82,7 @@ function Play({ mod, count, exam, onSetup, onBack }) {
       <p className="question">{it.q}</p>
       <Options item={it} sel={sel} reveal={sel !== undefined} onPick={(v) => setAns({ ...ans, [i]: v })} />
       <div className="actions">
+        {onReport && <button className="btn ghost" onClick={onReport}>🆘 Xato?</button>}
         <button className="btn primary" disabled={sel === undefined}
           onClick={() => (i === items.length - 1 ? setDone(true) : setI(i + 1))}>
           {i === items.length - 1 ? 'Natijani ko\'rish' : 'Keyingi'}
@@ -87,12 +92,12 @@ function Play({ mod, count, exam, onSetup, onBack }) {
   );
 }
 
-export default function Quiz({ mod, onBack }) {
+export default function Quiz({ mod, onBack, onReport }) {
   const total = mod.questions.length;
   const [n, setN] = useState('max');
   const [exam, setExam] = useState(false);
   const [cfg, setCfg] = useState(null);
-  if (cfg) return <Play mod={mod} count={cfg.count} exam={cfg.exam} onSetup={() => setCfg(null)} onBack={onBack} />;
+  if (cfg) return <Play mod={mod} count={cfg.count} exam={cfg.exam} onSetup={() => setCfg(null)} onBack={onBack} onReport={onReport} />;
   const choices = [20, 50].filter((c) => c < total);
   const count = exam ? Math.min(20, total) : n === 'max' ? total : n;
   return (
@@ -113,6 +118,7 @@ export default function Quiz({ mod, onBack }) {
         Imtihon rejimi {exam ? '(yoniq)' : '(o\'chiq)'} — {Math.min(20, total)} ta tasodifiy test, javob ko'rsatilmaydi, hammasi bir ustunda, natija oxirida
       </button>
       <div className="actions">
+        {onReport && <button className="btn ghost" onClick={onReport}>🆘 Adminga murojaat</button>}
         <button className="btn primary" onClick={() => setCfg({ count, exam })}>Boshlash ({count} ta)</button>
       </div>
     </div>

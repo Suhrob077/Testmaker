@@ -54,7 +54,7 @@ export default function Creator({ authed, setAuthed, onSaved }) {
   const save = async (questions) => {
     setBusy(true); setMsg('');
     try {
-      await saveModule({ subject, title, questions, file, vip });
+      await saveModule({ subject, title, questions, file, rawText: text, vip });
       setStage('upload'); setFile(null); setRes(null); setTitle('');
       setMsg(`Saqlandi: ${questions.length} ta test`);
       onSaved();

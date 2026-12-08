@@ -6,7 +6,7 @@ const blank = () => ({ q: '', options: ['', '', '', ''], correct: -1 });
 const LET = ['A', 'B', 'C', 'D'];
 const isEmpty = (x) => !x.q.trim() && x.options.every((o) => !o.trim());
 
-export default function ProEditor({ file, initial, onSave, onCancel, saving }) {
+export default function ProEditor({ file, rawText = '', initial, onSave, onCancel, saving }) {
   const [items, setItems] = useState(initial.length ? initial.map((x) => ({ ...x, options: [...x.options] })) : [blank()]);
   const [idx, setIdx] = useState(0);
   const [modal, setModal] = useState(false);
@@ -44,7 +44,7 @@ export default function ProEditor({ file, initial, onSave, onCancel, saving }) {
       </div>
 
       <div className="pro-body">
-        <section className="pane left"><FileViewer file={file} /></section>
+        <section className="pane left"><FileViewer file={file} rawText={rawText} /></section>
 
         <section className="pane right">
           <h3>Test {idx + 1}</h3>

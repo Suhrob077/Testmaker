@@ -11,27 +11,52 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.vip == true;
     }
+    function isOwner(id) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/modules/$(id))
+        && get(/databases/$(database)/documents/modules/$(id)).data.ownerUid == request.auth.uid;
+    }
 
     // Test ro'yxati (FREE savollar bilan; VIP uchun savollar bo'sh)
     match /modules/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin() || (request.auth != null && request.resource.data.vip == true && request.resource.data.ownerUid == request.auth.uid);
+      allow update, delete: if isAdmin() || isOwner(id);
     }
-    // VIP savollar: faqat VIP foydalanuvchi va admin
+
+    // VIP savollar: faqat VIP foydalanuvchi, test egasi va admin
     match /vipQuestions/{id} {
-      allow read: if isAdmin() || isVip();
-      allow write: if isAdmin();
+      allow read: if isAdmin() || isVip() || isOwner(id);
+      allow create, update, delete: if isAdmin() || isOwner(id);
     }
+
+    // Fayldan o'qilgan to'liq xom matn (Storage o'rniga Firestore'da): admin va test egasi uchun
+    match /moduleTexts/{id} {
+      allow read, create, update, delete: if isAdmin() || isOwner(id);
+    }
+
     // Foydalanuvchilar: har kim faqat o'zinikini ko'radi; VIP'ni faqat admin o'zgartiradi
     match /users/{uid} {
       allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.vip == false
-        && request.resource.data.keys().hasOnly(['code', 'vip', 'nick', 'createdAt']);
+        && request.resource.data.keys().hasOnly(['code', 'vip', 'nick', 'tgId', 'tgUsername', 'createdAt']);
       allow update: if isAdmin()
         || (request.auth != null && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick', 'tgId', 'tgUsername']));
+    }
+
+    // Pay / Karta orqali VIP to'lov so'rovlari
+    match /paymentRequests/{id} {
+      allow create: if request.auth != null && request.resource.data.status == 'pending';
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Xato xabarlari va adminga murojaatlar
+    match /errorReports/{id} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if isAdmin();
     }
   }
 }
